@@ -22,9 +22,10 @@ const CELL_SIZE = 40;
 const PADDING = 30;
 const canvasSize = CELL_SIZE * (BOARD_SIZE - 1) + PADDING * 2;
 
-const boardData = computed(() =>
-  store.status === 'replaying' ? store.replayBoard : store.board
-);
+const boardData = computed(() => {
+  if (store.status === 'replaying') return store.replayBoard;
+  return store.board;
+});
 const movesList = computed(() =>
   store.status === 'replaying' ? store.replayMoves.slice(0, store.replayIndex) : store.moves
 );
@@ -90,6 +91,22 @@ function drawStone(ctx: CanvasRenderingContext2D, row: number, col: number, play
   }
 }
 
+function drawKeyMoveIndicator(ctx: CanvasRenderingContext2D, row: number, col: number, label: string) {
+  const x = PADDING + col * CELL_SIZE;
+  const y = PADDING + row * CELL_SIZE;
+
+  ctx.beginPath();
+  ctx.arc(x, y, CELL_SIZE * 0.5, 0, Math.PI * 2);
+  ctx.strokeStyle = '#a855f7';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.font = 'bold 10px sans-serif';
+  ctx.fillStyle = '#a855f7';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y - CELL_SIZE * 0.55);
+}
+
 function render() {
   const canvas = canvasRef.value;
   if (!canvas) return;
@@ -110,11 +127,17 @@ function render() {
       }
     }
   }
+
+  if (store.isKeyMovesReplaying && store.activePuzzle) {
+    for (let i = 0; i < store.keyMovesReplayIndex; i++) {
+      const km = store.activePuzzle.keyMoves[i];
+      drawKeyMoveIndicator(ctx, km.row, km.col, `关键${i + 1}`);
+    }
+  }
 }
 
 function handleClick(e: MouseEvent) {
-  if (store.status !== 'playing') return;
-  if (store.aiConfig.enabled && store.currentPlayer === store.aiConfig.playerColor) return;
+  if (store.status !== 'playing' && store.status !== 'challenge') return;
 
   const canvas = canvasRef.value;
   if (!canvas) return;
@@ -128,12 +151,21 @@ function handleClick(e: MouseEvent) {
 
   if (row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) return;
 
-  const placed = store.placeStone(row, col);
-  if (placed && store.aiConfig.enabled && !store.isGameOver) {
-    setTimeout(() => store.aiMove(), 200);
+  if (store.status === 'playing') {
+    if (store.aiConfig.enabled && store.currentPlayer === store.aiConfig.playerColor) return;
+    const placed = store.placeStone(row, col);
+    if (placed && store.aiConfig.enabled && !store.isGameOver) {
+      setTimeout(() => store.aiMove(), 200);
+    }
+  } else if (store.status === 'challenge') {
+    if (store.isAiThinking) return;
+    const placed = store.placeChallengeStone(row, col);
+    if (placed && store.status === 'challenge') {
+      setTimeout(() => store.challengeAiMove(), 300);
+    }
   }
 }
 
 onMounted(() => render());
-watch([boardData, () => store.replayIndex, () => store.status], () => render());
+watch([boardData, () => store.replayIndex, () => store.status, () => store.keyMovesReplayIndex, () => store.isKeyMovesReplaying], () => render());
 </script>

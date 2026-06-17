@@ -23,11 +23,18 @@
                 {{ statusText }}
               </span>
             </div>
-            <div class="flex justify-between">
+            <div v-if="store.status !== 'challenge' || !store.activePuzzle" class="flex justify-between">
               <span class="text-gray-400">当前回合</span>
               <span class="flex items-center gap-1">
                 <span class="inline-block w-3 h-3 rounded-full" :class="store.currentPlayer === 1 ? 'bg-gray-800 border border-gray-600' : 'bg-white'"></span>
                 {{ store.currentPlayer === 1 ? '黑棋' : '白棋' }}
+              </span>
+            </div>
+            <div v-if="store.activePuzzle && (store.status === 'challenge' || store.status === 'finished')" class="flex justify-between">
+              <span class="text-gray-400">你执</span>
+              <span class="flex items-center gap-1">
+                <span class="inline-block w-3 h-3 rounded-full" :class="store.activePuzzle.playerColor === 1 ? 'bg-gray-800 border border-gray-600' : 'bg-white'"></span>
+                {{ store.activePuzzle.playerColor === 1 ? '黑棋' : '白棋' }}
               </span>
             </div>
             <div class="flex justify-between">
@@ -42,7 +49,7 @@
             </div>
           </div>
 
-          <div class="mt-4 flex gap-2">
+          <div v-if="store.status !== 'challenge'" class="mt-4 flex gap-2">
             <button
               @click="store.startGame()"
               class="flex-1 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg transition-colors text-sm font-medium"
@@ -52,8 +59,8 @@
           </div>
         </div>
 
-        <!-- AI Settings -->
-        <div class="bg-gray-900 rounded-xl p-4 border border-gray-700">
+        <!-- AI Settings (only in normal play mode) -->
+        <div v-if="store.status !== 'challenge' && (!store.activePuzzle || !store.isKeyMovesReplaying)" class="bg-gray-900 rounded-xl p-4 border border-gray-700">
           <h3 class="text-lg font-bold text-green-400 mb-3">AI 设置</h3>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
@@ -108,8 +115,14 @@
           </div>
         </div>
 
-        <!-- Replay Panel -->
-        <ReplayPanel />
+        <!-- Replay Panel (only in normal mode) -->
+        <ReplayPanel v-if="!store.activePuzzle" />
+
+        <!-- Endgame Challenge -->
+        <EndgameChallenge />
+
+        <!-- Key Moves Replay -->
+        <KeyMovesReplay />
       </div>
     </div>
   </div>
@@ -120,6 +133,8 @@ import { computed } from 'vue';
 import { useGameStore } from './store/game';
 import GameBoard from './components/GameBoard.vue';
 import ReplayPanel from './components/ReplayPanel.vue';
+import EndgameChallenge from './components/EndgameChallenge.vue';
+import KeyMovesReplay from './components/KeyMovesReplay.vue';
 
 const store = useGameStore();
 
@@ -129,6 +144,7 @@ const statusText = computed(() => {
     case 'playing': return '对弈中';
     case 'finished': return '已结束';
     case 'replaying': return '回放中';
+    case 'challenge': return '残局挑战';
     default: return '';
   }
 });

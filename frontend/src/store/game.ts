@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import type { BoardState, Move, GameRecord, AIConfig, GameStatus } from '../types';
+import type { BoardState, Move, GameRecord, AIConfig, GameStatus, EndgamePuzzle, KeyMove } from '../types';
+import { puzzles as allPuzzles } from '../data/puzzles';
 
 const BOARD_SIZE = 15;
 const EMPTY = 0;
@@ -355,6 +356,181 @@ export const useGameStore = defineStore('game', () => {
     return checkWinAt(board.value, row, col, board.value[row][col]);
   }
 
+  // --- Endgame Challenge ---
+  const activePuzzle = ref<EndgamePuzzle | null>(null);
+  const challengeMoves = ref<Move[]>([]);
+  const challengePassed = ref(false);
+  const showHint = ref(false);
+  const completedPuzzles = ref<Set<string>>(new Set());
+  const keyMovesReplayIndex = ref(0);
+  const isKeyMovesReplaying = ref(false);
+
+  const availablePuzzles = computed(() => allPuzzles);
+
+  function loadPuzzle(puzzle: EndgamePuzzle) {
+    board.value = puzzle.initialBoard.map(row => [...row]);
+    currentPlayer.value = puzzle.initialPlayer;
+    moves.value = [];
+    status.value = 'challenge';
+    winner.value = null;
+    isAiThinking.value = false;
+    activePuzzle.value = puzzle;
+    challengeMoves.value = [];
+    challengePassed.value = false;
+    showHint.value = false;
+    keyMovesReplayIndex.value = 0;
+    isKeyMovesReplaying.value = false;
+
+    aiConfig.value = {
+      enabled: true,
+      playerColor: puzzle.playerColor === BLACK ? WHITE : BLACK,
+      depth: 3,
+    };
+  }
+
+  function placeChallengeStone(row: number, col: number): boolean {
+    if (status.value !== 'challenge') return false;
+    if (board.value[row][col] !== EMPTY) return false;
+    if (isAiThinking.value) return false;
+
+    const playerColor = activePuzzle.value!.playerColor;
+    if (currentPlayer.value !== playerColor) return false;
+
+    board.value[row][col] = currentPlayer.value;
+    const move: Move = { row, col, player: currentPlayer.value, timestamp: Date.now() };
+    moves.value.push(move);
+    challengeMoves.value.push(move);
+
+    if (checkWinAt(board.value, row, col, currentPlayer.value)) {
+      winner.value = currentPlayer.value;
+      if (playerColor === currentPlayer.value) {
+        challengePassed.value = true;
+        if (activePuzzle.value) {
+          completedPuzzles.value.add(activePuzzle.value.id);
+        }
+      }
+      status.value = 'finished';
+      return true;
+    }
+
+    currentPlayer.value = currentPlayer.value === BLACK ? WHITE : BLACK;
+    return true;
+  }
+
+  async function challengeAiMove() {
+    if (status.value !== 'challenge') return;
+    if (!activePuzzle.value) return;
+    const aiColor = activePuzzle.value.playerColor === BLACK ? WHITE : BLACK;
+    if (currentPlayer.value !== aiColor) return;
+
+    isAiThinking.value = true;
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const move = getAIMove(board.value, aiColor, aiConfig.value.depth);
+    if (move) {
+      board.value[move[0]][move[1]] = aiColor;
+      const m: Move = { row: move[0], col: move[1], player: aiColor, timestamp: Date.now() };
+      moves.value.push(m);
+      challengeMoves.value.push(m);
+
+      if (checkWinAt(board.value, move[0], move[1], aiColor)) {
+        winner.value = aiColor;
+        challengePassed.value = false;
+        status.value = 'finished';
+        isAiThinking.value = false;
+        return;
+      }
+
+      currentPlayer.value = activePuzzle.value!.playerColor;
+    }
+    isAiThinking.value = false;
+  }
+
+  function resetChallenge() {
+    if (!activePuzzle.value) return;
+    loadPuzzle(activePuzzle.value);
+  }
+
+  function exitChallenge() {
+    activePuzzle.value = null;
+    challengeMoves.value = [];
+    challengePassed.value = false;
+    showHint.value = false;
+    keyMovesReplayIndex.value = 0;
+    isKeyMovesReplaying.value = false;
+    status.value = 'idle';
+  }
+
+  function startKeyMovesReplay() {
+    if (!activePuzzle.value) return;
+    keyMovesReplayIndex.value = 0;
+    isKeyMovesReplaying.value = true;
+    board.value = activePuzzle.value.initialBoard.map(row => [...row]);
+  }
+
+  function keyMovesStepForward() {
+    if (!activePuzzle.value || !isKeyMovesReplaying.value) return;
+    if (keyMovesReplayIndex.value >= activePuzzle.value.keyMoves.length) return;
+    const km = activePuzzle.value.keyMoves[keyMovesReplayIndex.value];
+    board.value[km.row][km.col] = km.player;
+    keyMovesReplayIndex.value++;
+  }
+
+  function keyMovesStepBack() {
+    if (!activePuzzle.value || !isKeyMovesReplaying.value) return;
+    if (keyMovesReplayIndex.value <= 0) return;
+    keyMovesReplayIndex.value--;
+    const km = activePuzzle.value.keyMoves[keyMovesReplayIndex.value];
+    board.value[km.row][km.col] = EMPTY;
+  }
+
+  function keyMovesGoToStart() {
+    if (!activePuzzle.value) return;
+    board.value = activePuzzle.value.initialBoard.map(row => [...row]);
+    keyMovesReplayIndex.value = 0;
+  }
+
+  function keyMovesGoToEnd() {
+    if (!activePuzzle.value) return;
+    board.value = activePuzzle.value.initialBoard.map(row => [...row]);
+    for (const km of activePuzzle.value.keyMoves) {
+      board.value[km.row][km.col] = km.player;
+    }
+    keyMovesReplayIndex.value = activePuzzle.value.keyMoves.length;
+  }
+
+  let keyMovesTimer: ReturnType<typeof setInterval> | null = null;
+  const keyMovesReplaySpeed = ref(1500);
+
+  function toggleKeyMovesPlay() {
+    if (isKeyMovesReplaying.value) {
+      isKeyMovesReplaying.value = false;
+      if (keyMovesTimer) { clearInterval(keyMovesTimer); keyMovesTimer = null; }
+    } else {
+      isKeyMovesReplaying.value = true;
+      if (keyMovesReplayIndex.value >= (activePuzzle.value?.keyMoves.length ?? 0)) {
+        keyMovesGoToStart();
+      }
+      keyMovesTimer = setInterval(() => {
+        if (!activePuzzle.value || keyMovesReplayIndex.value >= activePuzzle.value.keyMoves.length) {
+          isKeyMovesReplaying.value = false;
+          if (keyMovesTimer) { clearInterval(keyMovesTimer); keyMovesTimer = null; }
+          return;
+        }
+        keyMovesStepForward();
+      }, keyMovesReplaySpeed.value);
+    }
+  }
+
+  function stopKeyMovesReplay() {
+    isKeyMovesReplaying.value = false;
+    if (keyMovesTimer) { clearInterval(keyMovesTimer); keyMovesTimer = null; }
+    if (activePuzzle.value) {
+      board.value = activePuzzle.value.initialBoard.map(row => [...row]);
+      keyMovesReplayIndex.value = 0;
+    }
+  }
+
   return {
     board, currentPlayer, moves, status, winner, gameRecords, aiConfig, isAiThinking,
     replayMoves, replayIndex, replayBoard, isReplayPlaying, replaySpeed,
@@ -362,5 +538,10 @@ export const useGameStore = defineStore('game', () => {
     startGame, placeStone, aiMove, saveRecord,
     startReplay, replayStepForward, replayStepBack, replayGoToStart, replayGoToEnd,
     toggleReplayPlay, setReplaySpeed, stopReplay, checkWin,
+    activePuzzle, challengeMoves, challengePassed, showHint, completedPuzzles,
+    keyMovesReplayIndex, isKeyMovesReplaying, keyMovesReplaySpeed, availablePuzzles,
+    loadPuzzle, placeChallengeStone, challengeAiMove, resetChallenge, exitChallenge,
+    startKeyMovesReplay, keyMovesStepForward, keyMovesStepBack, keyMovesGoToStart,
+    keyMovesGoToEnd, toggleKeyMovesPlay, stopKeyMovesReplay,
   };
 });

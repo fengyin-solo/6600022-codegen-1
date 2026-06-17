@@ -21,4 +21,24 @@ export interface AIConfig {
   playerColor: number; // AI plays as this color
 }
 
-export type GameStatus = 'idle' | 'playing' | 'finished' | 'replaying';
+export type GameStatus = 'idle' | 'playing' | 'finished' | 'replaying' | 'challenge';
+
+export interface KeyMove {
+  row: number;
+  col: number;
+  player: number;
+  label: string;
+}
+
+export interface EndgamePuzzle {
+  id: string;
+  name: string;
+  description: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  type: 'win' | 'defend';
+  initialBoard: number[][];
+  initialPlayer: number;
+  playerColor: number;
+  keyMoves: KeyMove[];
+  hint: string;
+}
