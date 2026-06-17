@@ -60,7 +60,7 @@
         </div>
 
         <!-- AI Settings (only in normal play mode) -->
-        <div v-if="store.status !== 'challenge' && (!store.activePuzzle || !store.isKeyMovesReplaying)" class="bg-gray-900 rounded-xl p-4 border border-gray-700">
+        <div v-if="!store.activePuzzle" class="bg-gray-900 rounded-xl p-4 border border-gray-700">
           <h3 class="text-lg font-bold text-green-400 mb-3">AI 设置</h3>
           <div class="space-y-3">
             <div class="flex items-center justify-between">

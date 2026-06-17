@@ -202,6 +202,12 @@ export const useGameStore = defineStore('game', () => {
   const aiConfig = ref<AIConfig>({ depth: 3, enabled: true, playerColor: WHITE });
   const isAiThinking = ref(false);
 
+  function setBoardCell(b: BoardState, row: number, col: number, val: number): BoardState {
+    const next = b.map(r => [...r]);
+    next[row][col] = val;
+    return next;
+  }
+
   // Replay
   const replayMoves = ref<Move[]>([]);
   const replayIndex = ref(0);
@@ -226,7 +232,7 @@ export const useGameStore = defineStore('game', () => {
     if (board.value[row][col] !== EMPTY) return false;
     if (isAiThinking.value) return false;
 
-    board.value[row][col] = currentPlayer.value;
+    board.value = setBoardCell(board.value, row, col, currentPlayer.value);
     const move: Move = { row, col, player: currentPlayer.value, timestamp: Date.now() };
     moves.value.push(move);
 
@@ -284,7 +290,7 @@ export const useGameStore = defineStore('game', () => {
   function replayStepForward() {
     if (replayIndex.value >= replayMoves.value.length) return;
     const move = replayMoves.value[replayIndex.value];
-    replayBoard.value[move.row][move.col] = move.player;
+    replayBoard.value = setBoardCell(replayBoard.value, move.row, move.col, move.player);
     replayIndex.value++;
   }
 
@@ -292,7 +298,7 @@ export const useGameStore = defineStore('game', () => {
     if (replayIndex.value <= 0) return;
     replayIndex.value--;
     const move = replayMoves.value[replayIndex.value];
-    replayBoard.value[move.row][move.col] = EMPTY;
+    replayBoard.value = setBoardCell(replayBoard.value, move.row, move.col, EMPTY);
   }
 
   function replayGoToStart() {
@@ -301,11 +307,12 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function replayGoToEnd() {
-    replayBoard.value = createEmptyBoard();
+    let b = createEmptyBoard();
     for (let i = 0; i < replayMoves.value.length; i++) {
       const m = replayMoves.value[i];
-      replayBoard.value[m.row][m.col] = m.player;
+      b = setBoardCell(b, m.row, m.col, m.player);
     }
+    replayBoard.value = b;
     replayIndex.value = replayMoves.value.length;
   }
 
@@ -364,6 +371,8 @@ export const useGameStore = defineStore('game', () => {
   const completedPuzzles = ref<Set<string>>(new Set());
   const keyMovesReplayIndex = ref(0);
   const isKeyMovesReplaying = ref(false);
+  const preReplayBoard = ref<BoardState | null>(null);
+  const preReplayStatus = ref<GameStatus>('idle');
 
   const availablePuzzles = computed(() => allPuzzles);
 
@@ -380,6 +389,8 @@ export const useGameStore = defineStore('game', () => {
     showHint.value = false;
     keyMovesReplayIndex.value = 0;
     isKeyMovesReplaying.value = false;
+    preReplayBoard.value = null;
+    preReplayStatus.value = 'idle';
 
     aiConfig.value = {
       enabled: true,
@@ -396,7 +407,7 @@ export const useGameStore = defineStore('game', () => {
     const playerColor = activePuzzle.value!.playerColor;
     if (currentPlayer.value !== playerColor) return false;
 
-    board.value[row][col] = currentPlayer.value;
+    board.value = setBoardCell(board.value, row, col, currentPlayer.value);
     const move: Move = { row, col, player: currentPlayer.value, timestamp: Date.now() };
     moves.value.push(move);
     challengeMoves.value.push(move);
@@ -428,7 +439,7 @@ export const useGameStore = defineStore('game', () => {
 
     const move = getAIMove(board.value, aiColor, aiConfig.value.depth);
     if (move) {
-      board.value[move[0]][move[1]] = aiColor;
+      board.value = setBoardCell(board.value, move[0], move[1], aiColor);
       const m: Move = { row: move[0], col: move[1], player: aiColor, timestamp: Date.now() };
       moves.value.push(m);
       challengeMoves.value.push(m);
@@ -458,11 +469,15 @@ export const useGameStore = defineStore('game', () => {
     showHint.value = false;
     keyMovesReplayIndex.value = 0;
     isKeyMovesReplaying.value = false;
+    preReplayBoard.value = null;
+    preReplayStatus.value = 'idle';
     status.value = 'idle';
   }
 
   function startKeyMovesReplay() {
     if (!activePuzzle.value) return;
+    preReplayBoard.value = board.value.map(row => [...row]);
+    preReplayStatus.value = status.value;
     keyMovesReplayIndex.value = 0;
     isKeyMovesReplaying.value = true;
     board.value = activePuzzle.value.initialBoard.map(row => [...row]);
@@ -472,7 +487,7 @@ export const useGameStore = defineStore('game', () => {
     if (!activePuzzle.value || !isKeyMovesReplaying.value) return;
     if (keyMovesReplayIndex.value >= activePuzzle.value.keyMoves.length) return;
     const km = activePuzzle.value.keyMoves[keyMovesReplayIndex.value];
-    board.value[km.row][km.col] = km.player;
+    board.value = setBoardCell(board.value, km.row, km.col, km.player);
     keyMovesReplayIndex.value++;
   }
 
@@ -481,7 +496,7 @@ export const useGameStore = defineStore('game', () => {
     if (keyMovesReplayIndex.value <= 0) return;
     keyMovesReplayIndex.value--;
     const km = activePuzzle.value.keyMoves[keyMovesReplayIndex.value];
-    board.value[km.row][km.col] = EMPTY;
+    board.value = setBoardCell(board.value, km.row, km.col, EMPTY);
   }
 
   function keyMovesGoToStart() {
@@ -492,10 +507,11 @@ export const useGameStore = defineStore('game', () => {
 
   function keyMovesGoToEnd() {
     if (!activePuzzle.value) return;
-    board.value = activePuzzle.value.initialBoard.map(row => [...row]);
+    let b = activePuzzle.value.initialBoard.map(row => [...row]);
     for (const km of activePuzzle.value.keyMoves) {
-      board.value[km.row][km.col] = km.player;
+      b = setBoardCell(b, km.row, km.col, km.player);
     }
+    board.value = b;
     keyMovesReplayIndex.value = activePuzzle.value.keyMoves.length;
   }
 
@@ -525,10 +541,14 @@ export const useGameStore = defineStore('game', () => {
   function stopKeyMovesReplay() {
     isKeyMovesReplaying.value = false;
     if (keyMovesTimer) { clearInterval(keyMovesTimer); keyMovesTimer = null; }
-    if (activePuzzle.value) {
+    keyMovesReplayIndex.value = 0;
+    if (preReplayBoard.value) {
+      board.value = preReplayBoard.value;
+      preReplayBoard.value = null;
+    } else if (activePuzzle.value) {
       board.value = activePuzzle.value.initialBoard.map(row => [...row]);
-      keyMovesReplayIndex.value = 0;
     }
+    status.value = preReplayStatus.value;
   }
 
   return {

@@ -2,7 +2,7 @@
   <div class="bg-gray-900 rounded-xl p-4 border border-gray-700">
     <h3 class="text-lg font-bold text-amber-400 mb-3">残局挑战</h3>
 
-    <div v-if="store.status !== 'challenge' && store.status !== 'finished' || !store.activePuzzle">
+    <div v-if="showPuzzleList">
       <div class="space-y-2 max-h-96 overflow-y-auto">
         <div
           v-for="puzzle in store.availablePuzzles"
@@ -128,9 +128,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useGameStore } from '../store/game';
 
 const store = useGameStore();
+
+const showPuzzleList = computed(() => {
+  if (!store.activePuzzle) return true;
+  if (store.isKeyMovesReplaying) return true;
+  if (store.status !== 'challenge' && store.status !== 'finished') return true;
+  return false;
+});
 
 function difficultyClass(d: string): string {
   return d === 'easy' ? 'bg-green-900 text-green-300' : d === 'medium' ? 'bg-yellow-900 text-yellow-300' : 'bg-red-900 text-red-300';

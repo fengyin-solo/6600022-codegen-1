@@ -167,5 +167,8 @@ function handleClick(e: MouseEvent) {
 }
 
 onMounted(() => render());
-watch([boardData, () => store.replayIndex, () => store.status, () => store.keyMovesReplayIndex, () => store.isKeyMovesReplaying], () => render());
+watch(
+  [boardData, () => store.replayIndex, () => store.status, () => store.keyMovesReplayIndex, () => store.isKeyMovesReplaying, () => store.moves.length, () => store.challengeMoves.length],
+  () => render()
+);
 </script>
